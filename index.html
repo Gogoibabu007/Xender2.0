@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="GogoiShare - High-performance WebRTC peer-to-peer file transfer and live video streaming application with Google Authentication.">
+    <title>GogoiShare - Premium P2P File & Video Sharing</title>
+    <!-- Google Fonts: Outfit & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="style.css">
+    <!-- Google Identity Services (Auth) -->
+    <script src="https://accounts.google.com/gsi/client" defer></script>
+    <!-- PeerJS Client -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+    <!-- Interactive Nodes background -->
+    <canvas id="particle-canvas"></canvas>
+
+    <main id="app-container">
+        
+        <!-- 1. LOGIN SCREEN -->
+        <section id="login-screen" class="view active">
+            <div class="glass-card login-card">
+                <header class="logo-area">
+                    <div class="logo-icon">
+                        <i class="fa-solid fa-share-nodes"></i>
+                    </div>
+                    <h1>GogoiShare</h1>
+                    <p class="subtitle">Secure Peer-to-Peer File & Video Sharing</p>
+                </header>
+
+                <div class="auth-tabs">
+                    <button class="tab-btn active" id="btn-tab-google" onclick="switchLoginTab('google')">Google Sign-In</button>
+                    <button class="tab-btn" id="btn-tab-dev" onclick="switchLoginTab('dev')">Developer Login</button>
+                </div>
+
+                <!-- Google Auth Content -->
+                <div id="auth-google-content" class="tab-content active">
+                    <div class="client-id-config">
+                        <label for="google-client-id">Google Client ID</label>
+                        <div class="input-with-icon">
+                            <i class="fa-solid fa-key"></i>
+                            <input type="text" id="google-client-id" placeholder="Paste your Google Client ID here..." />
+                        </div>
+                        <p class="help-text">Authorized origin must contain <code>http://localhost:8000</code></p>
+                        <button class="btn btn-secondary btn-sm" id="btn-save-client-id" onclick="saveClientId()">Apply Client ID</button>
+                    </div>
+
+                    <div class="divider">
+                        <span>or Sign In</span>
+                    </div>
+
+                    <div class="google-btn-wrapper">
+                        <div id="google-signin-btn"></div>
+                        <p class="error-msg" id="google-auth-error"></p>
+                    </div>
+                </div>
+
+                <!-- Developer Auth Content -->
+                <div id="auth-dev-content" class="tab-content">
+                    <p class="tab-desc">Use any mock email to test direct browser-to-browser transfers locally.</p>
+                    <form id="dev-login-form" onsubmit="handleDevLogin(event)">
+                        <div class="form-group">
+                            <label for="dev-email">Test Email Address</label>
+                            <div class="input-with-icon">
+                                <i class="fa-solid fa-envelope"></i>
+                                <input type="email" id="dev-email" placeholder="e.g., alice@gmail.com" required>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="dev-name">Display Name</label>
+                            <div class="input-with-icon">
+                                <i class="fa-solid fa-user"></i>
+                                <input type="text" id="dev-name" placeholder="e.g., Alice" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-block">
+                            <i class="fa-solid fa-right-to-bracket"></i> Login as Developer
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. DASHBOARD SCREEN -->
+        <section id="dashboard-screen" class="view">
+            <!-- Header bar -->
+            <header class="dashboard-header">
+                <div class="brand">
+                    <i class="fa-solid fa-share-nodes"></i>
+                    <h2>GogoiShare</h2>
+                </div>
+                <div class="user-profile">
+                    <img id="user-avatar" src="" alt="Profile picture" class="profile-pic">
+                    <div class="user-info-text">
+                        <span id="user-display-name" class="user-name">User Name</span>
+                        <span id="user-email-text" class="user-email">user@email.com</span>
+                    </div>
+                    <button class="btn-icon log-out-btn" onclick="handleLogout()" title="Sign Out">
+                        <i class="fa-solid fa-power-off"></i>
+                    </button>
+                </div>
+            </header>
+
+            <div class="dashboard-grid">
+                
+                <!-- Left Column: Connection Manager -->
+                <div class="dashboard-panel side-panel">
+                    <!-- Identity block -->
+                    <div class="glass-card address-card">
+                        <h3>Your Share Address</h3>
+                        <p class="section-desc">Share your address with another user so they can connect with you.</p>
+                        
+                        <div class="address-copy-box">
+                            <span id="my-peer-email" class="my-email-val">loading...</span>
+                            <button class="btn-copy" onclick="copyMyAddress()" title="Copy Share Address">
+                                <i id="copy-icon" class="fa-regular fa-copy"></i>
+                            </button>
+                        </div>
+
+                        <div class="status-indicator">
+                            <span class="status-dot orange pulse" id="network-status-dot"></span>
+                            <span class="status-label" id="network-status-text">Registering on signaling network...</span>
+                        </div>
+                    </div>
+
+                    <!-- Connect panel -->
+                    <div class="glass-card connection-card">
+                        <h3>Connect to Peer</h3>
+                        <p class="section-desc">Enter a peer's email address to unlock file sharing and movie streaming.</p>
+                        
+                        <form id="connect-peer-form" onsubmit="initiateConnection(event)">
+                            <div class="form-group">
+                                <div class="input-with-icon">
+                                    <i class="fa-solid fa-link"></i>
+                                    <input type="email" id="peer-email-input" placeholder="e.g., bob@gmail.com" required>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-block" id="btn-connect-peer">
+                                <i class="fa-solid fa-plug"></i> Establish Connection
+                            </button>
+                        </form>
+
+                        <!-- Connected Peer Info Badge -->
+                        <div class="connected-peer-badge" id="connected-peer-container">
+                            <div class="peer-badge-header">
+                                <span class="badge badge-success"><i class="fa-solid fa-circle-check"></i> Connected</span>
+                                <button class="btn-disconnect" onclick="disconnectFromPeer()" title="Disconnect Connection">
+                                    <i class="fa-solid fa-link-slash"></i> Disconnect
+                                </button>
+                            </div>
+                            <div class="peer-profile">
+                                <img id="connected-peer-avatar" src="" alt="Connected User Profile">
+                                <div class="peer-meta">
+                                    <h4 id="connected-peer-name">Bob</h4>
+                                    <span id="connected-peer-email">bob@gmail.com</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Interactive Work Panels -->
+                <div class="dashboard-panel main-panel">
+                    <div class="glass-card panel-tabs-card">
+                        <!-- Tab Headers -->
+                        <div class="panel-tabs-header">
+                            <button class="tab-header-btn active" id="tab-btn-files" onclick="switchWorkTab('files')">
+                                <i class="fa-solid fa-file-arrow-up"></i> P2P File Share
+                            </button>
+                            <button class="tab-header-btn" id="tab-btn-stream" onclick="switchWorkTab('stream')">
+                                <i class="fa-solid fa-circle-play"></i> Live Cinema Stream
+                            </button>
+                        </div>
+
+                        <!-- Panel Locked State Cover -->
+                        <div class="panel-locked-overlay" id="panel-locked-overlay">
+                            <div class="locked-content">
+                                <i class="fa-solid fa-lock"></i>
+                                <h3>Connection Required</h3>
+                                <p>Please connect to a peer using the panel on the left to start transferring files or streaming video.</p>
+                            </div>
+                        </div>
+
+                        <!-- WORK TAB: FILE SHARING -->
+                        <div id="work-tab-files" class="work-tab-content active">
+                            <div class="tab-layout">
+                                <!-- Upload Section -->
+                                <div class="upload-section">
+                                    <div class="drag-drop-zone" id="drop-zone" onclick="triggerFileSelect()">
+                                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                                        <p class="drag-title">Drag & Drop files here</p>
+                                        <p class="drag-sub">or click to browse from your device</p>
+                                        <input type="file" id="file-input" style="display: none;" onchange="handleFileSelected(event)">
+                                    </div>
+                                    
+                                    <div class="selected-file-card" id="selected-file-container">
+                                        <div class="file-details">
+                                            <i class="fa-solid fa-file-medical" id="selected-file-icon"></i>
+                                            <div class="file-info-text">
+                                                <h4 id="selected-file-name">file_name.mp4</h4>
+                                                <span id="selected-file-size">0.00 MB</span>
+                                            </div>
+                                            <button class="btn-clear-file" onclick="clearSelectedFile()"><i class="fa-solid fa-xmark"></i></button>
+                                        </div>
+                                        <button class="btn btn-success btn-block" id="btn-send-file" onclick="sendSelectedFile()">
+                                            <i class="fa-solid fa-paper-plane"></i> Send File to Peer
+                                        </button>
+                                    </div>
+
+                                    <!-- Active Progress Bar -->
+                                    <div class="transfer-progress-card" id="transfer-progress-container">
+                                        <div class="progress-header">
+                                            <span class="progress-title" id="progress-direction"><i class="fa-solid fa-circle-arrow-up"></i> Sending File...</span>
+                                            <span class="progress-percentage" id="progress-percentage-val">0%</span>
+                                        </div>
+                                        <div class="progress-track">
+                                            <div class="progress-fill" id="progress-fill-bar"></div>
+                                        </div>
+                                        <div class="progress-footer">
+                                            <span id="progress-speed">0 KB/s</span>
+                                            <span id="progress-remaining">Calculating time...</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Received Files & Previews -->
+                                <div class="received-section">
+                                    <h3>Received Transfers</h3>
+                                    <div class="received-list" id="received-files-list">
+                                        <div class="empty-list-state" id="received-empty-state">
+                                            <i class="fa-solid fa-folder-open"></i>
+                                            <p>No files received in this session yet.</p>
+                                        </div>
+                                    </div>
+
+                                    <!-- Premium Media Previewer Box -->
+                                    <div class="media-preview-container" id="media-preview-box">
+                                        <div class="preview-box-header">
+                                            <h4><i class="fa-solid fa-video"></i> Media Previewer</h4>
+                                            <button class="btn-close-preview" onclick="closeMediaPreview()"><i class="fa-solid fa-xmark"></i></button>
+                                        </div>
+                                        <div class="preview-content">
+                                            <!-- Video Player -->
+                                            <video id="received-video-player" controls playsinline></video>
+                                            <!-- Image Renderer -->
+                                            <img id="received-image-preview" src="" alt="Received Image">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- WORK TAB: LIVE CINEMA STREAM (Co-Watch) -->
+                        <div id="work-tab-stream" class="work-tab-content">
+                            <div class="cinema-layout">
+                                <div class="stream-setup" id="stream-setup-panel">
+                                    <h3>Host a Private Cinema Session</h3>
+                                    <p class="cinema-desc">Select a local video file (MP4, WebM, etc.) and stream its video/audio track directly to your peer's browser in real-time. Experience synchronized video streaming!</p>
+                                    
+                                    <div class="video-file-picker">
+                                        <label for="cinema-file-input" class="btn btn-secondary">
+                                            <i class="fa-solid fa-file-video"></i> Choose Local Video File
+                                        </label>
+                                        <input type="file" id="cinema-file-input" accept="video/*" style="display: none;" onchange="handleCinemaFileSelected(event)">
+                                        <span id="cinema-file-name" class="selected-movie-label">No movie file selected</span>
+                                    </div>
+
+                                    <button class="btn btn-primary btn-block btn-lg" id="btn-start-cinema" onclick="startCinemaStream()" disabled>
+                                        <i class="fa-solid fa-tower-broadcast"></i> Start Broadcast Session
+                                    </button>
+                                </div>
+
+                                <!-- Local Theater Player (Sender View) -->
+                                <div class="cinema-player-box" id="cinema-local-theater">
+                                    <div class="theater-header">
+                                        <h4><i class="fa-solid fa-tv"></i> Live Broadcast Screen</h4>
+                                        <button class="btn btn-danger btn-sm" onclick="stopCinemaStream()">
+                                            <i class="fa-solid fa-circle-stop"></i> End Broadcast
+                                        </button>
+                                    </div>
+                                    <div class="theater-screen">
+                                        <video id="cinema-local-player" controls playsinline></video>
+                                    </div>
+                                    <div class="theater-sync-status">
+                                        <span class="badge badge-pulse"><i class="fa-solid fa-bullseye"></i> Broadcasting Stream Live</span>
+                                    </div>
+                                </div>
+
+                                <!-- Receiver Sync Notice -->
+                                <div class="cinema-receiver-alert" id="cinema-receiver-alert">
+                                    <div class="alert-glow-icon"><i class="fa-solid fa-tower-broadcast"></i></div>
+                                    <h3>Live Stream Available</h3>
+                                    <p>Your peer has started broadcasting a movie! Click below to enter the private cinema session.</p>
+                                    <button class="btn btn-success btn-lg" onclick="tuneInCinemaStream()">
+                                        <i class="fa-solid fa-circle-play"></i> Tune In Now
+                                    </button>
+                                </div>
+
+                                <!-- Remote Theater Screen (Receiver View) -->
+                                <div class="cinema-player-box" id="cinema-remote-theater">
+                                    <div class="theater-header">
+                                        <h4><i class="fa-solid fa-tv"></i> Cinema Theater Screen</h4>
+                                        <button class="btn btn-secondary btn-sm" onclick="exitCinemaReceiver()">
+                                            <i class="fa-solid fa-right-from-bracket"></i> Leave Theater
+                                        </button>
+                                    </div>
+                                    <div class="theater-screen">
+                                        <video id="cinema-remote-player" controls playsinline></video>
+                                    </div>
+                                    <div class="theater-sync-status">
+                                        <span><i class="fa-solid fa-users"></i> Connected to Host's Stream</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- NOTIFICATION TOAST -->
+    <div class="notification-toast" id="notification-toast">
+        <i id="toast-icon" class="fa-solid fa-circle-info"></i>
+        <span id="toast-message">Notification message here</span>
+    </div>
+
+    <!-- Incoming Call / Cinema Invitation Dialog -->
+    <div class="modal-backdrop" id="incoming-call-modal">
+        <div class="glass-card incoming-call-card">
+            <div class="incoming-ring">
+                <i class="fa-solid fa-tower-broadcast"></i>
+            </div>
+            <h2>Cinema Stream Incoming</h2>
+            <div class="caller-profile">
+                <img id="inviter-avatar" src="" alt="Caller picture" class="profile-pic large">
+                <h3 id="inviter-name">User Name</h3>
+                <p>Is inviting you to watch a live video stream.</p>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-success btn-accept" onclick="acceptCinemaInvite()">
+                    <i class="fa-solid fa-circle-play"></i> Tune In
+                </button>
+                <button class="btn btn-danger btn-decline" onclick="declineCinemaInvite()">
+                    <i class="fa-solid fa-xmark"></i> Decline
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Core App logic script -->
+    <script src="app.js"></script>
+</body>
+</html>
